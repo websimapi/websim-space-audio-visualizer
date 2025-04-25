@@ -682,15 +682,17 @@ function animate() {
     }
     
     // VISUALIZER 1: Update the original planet and bars
-    if (visualizerGroups.main.visible) {
+    if (visualizerGroups.main && visualizerGroups.main.visible) {
         // Rotate the visualizer group slowly
         visualizerGroups.main.rotation.y += 0.001;
         
-        if (audioInitialized && dataArray) {
+        if (audioInitialized && dataArray && audioBars && audioBars.length > 0) {
             // Update bars based on frequency data
             audioBars.forEach(bar => {
+                if (!bar || !bar.userData) return;
+                
                 const index = bar.userData.index;
-                const value = index < dataArray.length ? dataArray[index] : 0;
+                const value = (index < dataArray.length) ? dataArray[index] : 0;
                 const scale = 1 + (value / 256) * 15; // Amplify the visualization
                 
                 // Update bar height
@@ -707,11 +709,13 @@ function animate() {
                 bar.position.z = Math.sin(bar.userData.angle) * newRadius;
                 
                 // Update color based on intensity
-                bar.material.emissive.setHSL(
-                    (index / audioBars.length + intensityFactor * 0.2) % 1.0, 
-                    0.8, 
-                    0.2 + intensityFactor * 0.5
-                );
+                if (bar.material && bar.material.emissive) {
+                    bar.material.emissive.setHSL(
+                        (index / audioBars.length + intensityFactor * 0.2) % 1.0, 
+                        0.8, 
+                        0.2 + intensityFactor * 0.5
+                    );
+                }
             });
             
             // Make the planet pulse with lower frequencies
@@ -723,7 +727,7 @@ function animate() {
     }
     
     // VISUALIZER 2: Supernova explosion effect
-    if (visualizerGroups.supernova.visible && supernovaParticles && supernovaParticles.length > 0) {
+    if (visualizerGroups.supernova && visualizerGroups.supernova.visible && supernovaParticles && supernovaParticles.length > 0) {
         visualizerGroups.supernova.rotation.y += 0.002;
         visualizerGroups.supernova.rotation.x = Math.sin(Date.now() / 5000) * 0.2;
         
@@ -749,7 +753,7 @@ function animate() {
             particle.position.z += (targetZ - particle.position.z) * 0.05;
             
             // Update color with audio
-            if (audioInitialized) {
+            if (audioInitialized && particle.material) {
                 const intensity = bassLevel * 0.5 + trebleLevel * 0.5;
                 particle.material.opacity = 0.2 + intensity * 0.8;
                 
@@ -757,13 +761,15 @@ function animate() {
                 const saturation = 0.5 + midLevel * 0.5;
                 const lightness = 0.5 + intensity * 0.5;
                 
-                particle.material.color.setHSL(hue, saturation, lightness);
+                if (particle.material.color) {
+                    particle.material.color.setHSL(hue, saturation, lightness);
+                }
             }
         });
     }
     
     // VISUALIZER 3: Wormhole tunnel
-    if (visualizerGroups.wormhole.visible && wormholeRings && wormholeRings.length > 0) {
+    if (visualizerGroups.wormhole && visualizerGroups.wormhole.visible && wormholeRings && wormholeRings.length > 0) {
         visualizerGroups.wormhole.rotation.z += 0.002;
         
         wormholeRings.forEach(ring => {
@@ -781,7 +787,7 @@ function animate() {
             ring.rotation.z += ring.userData.rotSpeed;
             
             // Modulate with audio
-            if (audioInitialized) {
+            if (audioInitialized && ring.material) {
                 const scaleFactor = 1 + midLevel * 0.5;
                 ring.scale.set(scaleFactor, scaleFactor, 1);
                 
@@ -790,7 +796,9 @@ function animate() {
                 const saturation = 0.7 + bassLevel * 0.3;
                 const lightness = 0.4 + midLevel * 0.6;
                 
-                ring.material.color.setHSL(hue, saturation, lightness);
+                if (ring.material.color) {
+                    ring.material.color.setHSL(hue, saturation, lightness);
+                }
                 ring.material.opacity = 0.5 + midLevel * 0.5;
                 
                 // Speed changes with beat
@@ -800,7 +808,7 @@ function animate() {
     }
     
     // VISUALIZER 4: Galaxy system 
-    if (visualizerGroups.galaxy.visible && galaxySystem) {
+    if (visualizerGroups.galaxy && visualizerGroups.galaxy.visible && galaxySystem) {
         // Rotate the galaxy
         visualizerGroups.galaxy.rotation.y += 0.001;
         visualizerGroups.galaxy.rotation.x = Math.sin(Date.now() / 10000) * 0.2;
@@ -841,9 +849,9 @@ function animate() {
     }
     
     // VISUALIZER 5: Nebula cloud
-    if (visualizerGroups.nebula.visible && nebulaClouds && nebulaClouds.length > 0) {
+    if (visualizerGroups.nebula && visualizerGroups.nebula.visible && nebulaClouds && nebulaClouds.length > 0) {
         nebulaClouds.forEach(cloud => {
-            if (!cloud || !cloud.userData) return;
+            if (!cloud || !cloud.userData || !cloud.material) return;
             
             // Gentle rotation
             cloud.rotation.y += cloud.userData.rotSpeed;
@@ -868,9 +876,9 @@ function animate() {
     }
     
     // VISUALIZER 6: Meteor shower
-    if (visualizerGroups.meteorShower.visible && meteors && meteors.length > 0) {
+    if (visualizerGroups.meteorShower && visualizerGroups.meteorShower.visible && meteors && meteors.length > 0) {
         meteors.forEach(meteor => {
-            if (!meteor || !meteor.userData) return;
+            if (!meteor || !meteor.userData || !meteor.material) return;
             
             // Only activate some meteors based on audio threshold or randomly
             if (audioInitialized) {
@@ -906,20 +914,22 @@ function animate() {
                 }
                 
                 // Modulate meteor properties with audio
-                if (audioInitialized) {
+                if (audioInitialized && meteor.material) {
                     meteor.userData.speed = 1 + bassLevel * 10;
                     meteor.material.opacity = 0.5 + trebleLevel * 0.5;
                     
                     // Color based on audio intensity
-                    const hue = (midLevel + 0.2) % 1.0;
-                    meteor.material.color.setHSL(hue, 0.8, 0.6);
+                    if (meteor.material.color) {
+                        const hue = (midLevel + 0.2) % 1.0;
+                        meteor.material.color.setHSL(hue, 0.8, 0.6);
+                    }
                 }
             }
         });
     }
     
-    controls.update();
-    renderer.render(scene, camera);
+    if (controls) controls.update();
+    if (renderer) renderer.render(scene, camera);
 }
 
 // Start animation for non-audio visualizations right away
