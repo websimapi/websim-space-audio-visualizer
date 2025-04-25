@@ -499,7 +499,7 @@ function addLighting() {
 // Set up audio context and analyzer
 let audioContext;
 let analyser;
-let dataArray;
+let dataArray = null; 
 let audioInitialized = false;
 
 // Visualizer data
@@ -516,7 +516,7 @@ async function captureTabAudio() {
     try {
         // Prompt user to select a tab for capture
         const stream = await navigator.mediaDevices.getDisplayMedia({ 
-            video: true, // We need this to be true to show tab selection UI
+            video: true, 
             audio: true
         });
         
@@ -532,9 +532,6 @@ async function captureTabAudio() {
         // If there's video, turn it off
         stream.getVideoTracks().forEach(track => track.stop());
         
-        // Create a new stream with only audio
-        const audioStream = new MediaStream(audioTracks);
-        
         // Hide the start button after tab selection
         document.getElementById('startButton').classList.add('hidden');
         document.querySelector('.instructions').classList.add('hidden');
@@ -542,7 +539,7 @@ async function captureTabAudio() {
         
         // Create audio context and connect to stream
         audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        const source = audioContext.createMediaStreamSource(audioStream);
+        const source = audioContext.createMediaStreamSource(stream);
         
         // Create analyzer
         analyser = audioContext.createAnalyser();
@@ -555,8 +552,11 @@ async function captureTabAudio() {
         
         audioInitialized = true;
         
-        // Start the animation
-        animate();
+        // Start the animation now that audio is initialized
+        if (!animationStarted) {
+            animationStarted = true;
+            animate();
+        }
     } catch (error) {
         console.error('Error capturing tab audio:', error);
         
@@ -645,11 +645,14 @@ function getFrequencyBandLevel(start, end) {
     if (!dataArray) return 0;
     
     let sum = 0;
-    for (let i = start; i < end; i++) {
+    for (let i = start; i < end && i < dataArray.length; i++) {
         sum += dataArray[i];
     }
     return sum / (end - start) / 255;
 }
+
+// Flag to track if animation has started
+let animationStarted = false;
 
 // Animation loop
 function animate() {
@@ -661,17 +664,21 @@ function animate() {
     let trebleLevel = 0;
     let beatDetected = false;
     
-    if (audioInitialized && analyser) {
-        analyser.getByteFrequencyData(dataArray);
-        
-        // Calculate levels for different frequency bands
-        bassLevel = getFrequencyBandLevel(0, 4);
-        midLevel = getFrequencyBandLevel(5, 20);
-        trebleLevel = getFrequencyBandLevel(21, 40);
-        
-        // Simple beat detection
-        const instantEnergy = getFrequencyBandLevel(0, 8);
-        beatDetected = instantEnergy > 0.5;
+    if (audioInitialized && analyser && dataArray) {
+        try {
+            analyser.getByteFrequencyData(dataArray);
+            
+            // Calculate levels for different frequency bands
+            bassLevel = getFrequencyBandLevel(0, 4);
+            midLevel = getFrequencyBandLevel(5, 20);
+            trebleLevel = getFrequencyBandLevel(21, 40);
+            
+            // Simple beat detection
+            const instantEnergy = getFrequencyBandLevel(0, 8);
+            beatDetected = instantEnergy > 0.5;
+        } catch (error) {
+            console.error("Error processing audio data:", error);
+        }
     }
     
     // VISUALIZER 1: Update the original planet and bars
@@ -679,11 +686,11 @@ function animate() {
         // Rotate the visualizer group slowly
         visualizerGroups.main.rotation.y += 0.001;
         
-        if (audioInitialized) {
+        if (audioInitialized && dataArray) {
             // Update bars based on frequency data
             audioBars.forEach(bar => {
                 const index = bar.userData.index;
-                const value = dataArray[index % dataArray.length];
+                const value = index < dataArray.length ? dataArray[index] : 0;
                 const scale = 1 + (value / 256) * 15; // Amplify the visualization
                 
                 // Update bar height
@@ -708,17 +715,21 @@ function animate() {
             });
             
             // Make the planet pulse with lower frequencies
-            const bassScale = 1 + bassLevel * 0.3;
-            planet.scale.set(bassScale, bassScale, bassScale);
+            if (planet) {
+                const bassScale = 1 + bassLevel * 0.3;
+                planet.scale.set(bassScale, bassScale, bassScale);
+            }
         }
     }
     
     // VISUALIZER 2: Supernova explosion effect
-    if (visualizerGroups.supernova.visible) {
+    if (visualizerGroups.supernova.visible && supernovaParticles && supernovaParticles.length > 0) {
         visualizerGroups.supernova.rotation.y += 0.002;
         visualizerGroups.supernova.rotation.x = Math.sin(Date.now() / 5000) * 0.2;
         
         supernovaParticles.forEach(particle => {
+            if (!particle || !particle.userData) return;
+            
             // Contract/expand based on bass
             let expansionFactor = 1;
             if (audioInitialized) {
@@ -752,10 +763,12 @@ function animate() {
     }
     
     // VISUALIZER 3: Wormhole tunnel
-    if (visualizerGroups.wormhole.visible) {
+    if (visualizerGroups.wormhole.visible && wormholeRings && wormholeRings.length > 0) {
         visualizerGroups.wormhole.rotation.z += 0.002;
         
         wormholeRings.forEach(ring => {
+            if (!ring || !ring.userData) return;
+            
             // Move rings forward
             ring.position.z += ring.userData.speed;
             
@@ -787,43 +800,51 @@ function animate() {
     }
     
     // VISUALIZER 4: Galaxy system 
-    if (visualizerGroups.galaxy.visible) {
+    if (visualizerGroups.galaxy.visible && galaxySystem) {
         // Rotate the galaxy
         visualizerGroups.galaxy.rotation.y += 0.001;
         visualizerGroups.galaxy.rotation.x = Math.sin(Date.now() / 10000) * 0.2;
         
         // Get the galaxy points
-        const galaxy = visualizerGroups.galaxy.children[0];
-        const positions = galaxy.geometry.attributes.position.array;
-        const origPositions = galaxy.userData.origPositions;
-        
-        // Animate points with audio
-        for (let i = 0; i < positions.length; i += 3) {
-            const index = Math.floor(i/3) % dataArray.length;
-            let distortFactor;
-            
-            // Apply audio distortion if available
-            if (audioInitialized) {
-                // Get value from corresponding frequency bin
-                distortFactor = dataArray[index] / 255;
-            } else {
-                // Gentle pulse if no audio
-                distortFactor = 0.1 + Math.sin(Date.now() / 1000 + i) * 0.1;
+        if (galaxySystem.children && galaxySystem.children.length > 0) {
+            const galaxy = galaxySystem.children[0];
+            if (galaxy && galaxy.geometry && galaxy.geometry.attributes && 
+                galaxy.geometry.attributes.position && galaxy.userData && galaxy.userData.origPositions) {
+                
+                const positions = galaxy.geometry.attributes.position.array;
+                const origPositions = galaxy.userData.origPositions;
+                
+                // Animate points with audio
+                for (let i = 0; i < positions.length && i < origPositions.length; i += 3) {
+                    const index = Math.floor(i/3) % (dataArray ? dataArray.length : 1);
+                    let distortFactor;
+                    
+                    // Apply audio distortion if available
+                    if (audioInitialized && dataArray && index < dataArray.length) {
+                        // Get value from corresponding frequency bin
+                        distortFactor = dataArray[index] / 255;
+                    } else {
+                        // Gentle pulse if no audio
+                        distortFactor = 0.1 + Math.sin(Date.now() / 1000 + i) * 0.1;
+                    }
+                    
+                    // Calculate new position with slight offset from original
+                    positions[i] = origPositions[i] * (1 + distortFactor * 0.2);
+                    positions[i+1] = origPositions[i+1] * (1 + distortFactor * 0.1);
+                    positions[i+2] = origPositions[i+2] * (1 + distortFactor * 0.2);
+                }
+                
+                // Update the geometry
+                galaxy.geometry.attributes.position.needsUpdate = true;
             }
-            
-            // Calculate new position with slight offset from original
-            positions[i] = origPositions[i] * (1 + distortFactor * 0.2);
-            positions[i+1] = origPositions[i+1] * (1 + distortFactor * 0.1);
-            positions[i+2] = origPositions[i+2] * (1 + distortFactor * 0.2);
         }
-        
-        // Update the geometry
-        galaxy.geometry.attributes.position.needsUpdate = true;
     }
     
     // VISUALIZER 5: Nebula cloud
-    if (visualizerGroups.nebula.visible) {
+    if (visualizerGroups.nebula.visible && nebulaClouds && nebulaClouds.length > 0) {
         nebulaClouds.forEach(cloud => {
+            if (!cloud || !cloud.userData) return;
+            
             // Gentle rotation
             cloud.rotation.y += cloud.userData.rotSpeed;
             cloud.rotation.x += cloud.userData.rotSpeed * 0.5;
@@ -847,8 +868,10 @@ function animate() {
     }
     
     // VISUALIZER 6: Meteor shower
-    if (visualizerGroups.meteorShower.visible) {
+    if (visualizerGroups.meteorShower.visible && meteors && meteors.length > 0) {
         meteors.forEach(meteor => {
+            if (!meteor || !meteor.userData) return;
+            
             // Only activate some meteors based on audio threshold or randomly
             if (audioInitialized) {
                 if (!meteor.userData.active && bassLevel > meteor.userData.activationThreshold) {
@@ -898,6 +921,10 @@ function animate() {
     controls.update();
     renderer.render(scene, camera);
 }
+
+// Start animation for non-audio visualizations right away
+animationStarted = true;
+animate();
 
 // Handle window resize
 window.addEventListener('resize', () => {
