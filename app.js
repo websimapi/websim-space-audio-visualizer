@@ -198,13 +198,16 @@ async function captureTabAudio() {
         // Prompt user to select a tab for capture
         const stream = await navigator.mediaDevices.getDisplayMedia({ 
             video: true, // We need this to be true to show tab selection UI
-            audio: true,
-            preferCurrentTab: true
+            audio: true
+            // Removed preferCurrentTab to allow selecting any tab freely
         });
         
-        // Keep only the audio tracks
+        // Check if we have an audio track
         const audioTracks = stream.getAudioTracks();
         if (audioTracks.length === 0) {
+            // Stop any video tracks if no audio was selected
+            stream.getTracks().forEach(track => track.stop());
+            
             throw new Error('No audio track found in the selected source');
         }
         
@@ -235,7 +238,22 @@ async function captureTabAudio() {
         animate();
     } catch (error) {
         console.error('Error capturing tab audio:', error);
-        alert('Failed to capture audio. Please try again and make sure to select a tab with audio playing.');
+        
+        // Provide more specific error message based on the error type
+        let errorMessage = 'Failed to capture audio. ';
+        
+        if (error.name === 'NotAllowedError') {
+            errorMessage += 'Access denied. Please grant permission to capture audio.';
+        } else if (error.name === 'NotFoundError') {
+            errorMessage += 'No audio sources found. Please select a tab with audio playing.';
+        } else {
+            errorMessage += 'Please try again and make sure to select a tab with audio playing.';
+        }
+        
+        alert(errorMessage);
+        
+        // Allow user to try again by keeping the button visible
+        document.getElementById('startButton').classList.remove('hidden');
     }
 }
 
@@ -303,4 +321,3 @@ window.addEventListener('resize', () => {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
-
