@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Space Audio Visualizer</title>
+    <title>Advanced Space Audio Visualizer</title>
     <style>
         body {
             margin: 0;
@@ -42,6 +42,33 @@
             border-radius: 5px;
             border: 1px solid #333;
         }
+        .visualizer-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #333;
+            display: none;
+        }
+        .visualizer-controls button {
+            margin: 5px;
+            padding: 8px 12px;
+            background-color: rgba(30, 60, 180, 0.7);
+            color: white;
+            border: 1px solid #4d79ff;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .visualizer-controls button:hover {
+            background-color: rgba(50, 100, 255, 0.8);
+        }
+        .visualizer-controls button.active {
+            background-color: rgba(100, 150, 255, 0.9);
+            box-shadow: 0 0 10px #6e8fff;
+        }
         .hidden {
             display: none !important;
         }
@@ -52,6 +79,16 @@
     <div class="instructions">
         <p>Click the button to select a browser tab with audio playing</p>
         <p>Use mouse to orbit, zoom with scroll wheel</p>
+    </div>
+    
+    <div class="visualizer-controls">
+        <button id="visualizer1" class="active">Planet Bars</button>
+        <button id="visualizer2">Supernova</button>
+        <button id="visualizer3">Wormhole</button>
+        <button id="visualizer4">Galaxy</button>
+        <button id="visualizer5">Nebula</button>
+        <button id="visualizer6">Meteor Shower</button>
+        <button id="showAll">Show All</button>
     </div>
     
     <script type="importmap">
@@ -66,3 +103,4 @@
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
+
