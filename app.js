@@ -1,7 +1,7 @@
 // Main application file - loads all modules and orchestrates the application
 import { setupScene, scene, camera, renderer, controls } from './js/sceneSetup.js';
 import { setupVisualizerGroups, addLighting, addStars } from './js/environment.js';
-import { setupAudioCapture, getFrequencyBandLevel, analyser, dataArray, audioInitialized } from './js/audio.js';
+import { setupAudioCapture, getFrequencyBandLevel, analyser, dataArray, audioInitialized, getSmoothAudioData } from './js/audio.js';
 import { createPlanetBarsVisualizer, updatePlanetBarsVisualizer } from './js/visualizers/planetBars.js';
 import { createSupernovaVisualizer, updateSupernovaVisualizer } from './js/visualizers/supernova.js';
 import { createWormholeVisualizer, updateWormholeVisualizer } from './js/visualizers/wormhole.js';
@@ -34,15 +34,12 @@ setupVisualizerControls(visualizerGroups);
 // Set up audio capture
 document.getElementById('startButton').addEventListener('click', setupAudioCapture);
 
-// Audio analysis variables
-let bassLevel = 0;
-let midLevel = 0;
-let trebleLevel = 0;
-let beatDetected = false;
-
 // Animation loop
 function animate() {
     requestAnimationFrame(animate);
+    
+    // Raw audio data
+    let rawAudioData = { bassLevel: 0, midLevel: 0, trebleLevel: 0, beatDetected: false };
     
     // Get audio data if available
     if (audioInitialized && analyser && dataArray) {
@@ -50,41 +47,44 @@ function animate() {
             analyser.getByteFrequencyData(dataArray);
             
             // Calculate levels for different frequency bands
-            bassLevel = getFrequencyBandLevel(0, 4);
-            midLevel = getFrequencyBandLevel(5, 20);
-            trebleLevel = getFrequencyBandLevel(21, 40);
+            rawAudioData.bassLevel = getFrequencyBandLevel(0, 4);
+            rawAudioData.midLevel = getFrequencyBandLevel(5, 20);
+            rawAudioData.trebleLevel = getFrequencyBandLevel(21, 40);
             
             // Simple beat detection
             const instantEnergy = getFrequencyBandLevel(0, 8);
-            beatDetected = instantEnergy > 0.5;
+            rawAudioData.beatDetected = instantEnergy > 0.5;
         } catch (error) {
             console.error("Error processing audio data:", error);
         }
     }
     
-    // Update all active visualizers
+    // Get smoothed audio data
+    const audioData = getSmoothAudioData(rawAudioData);
+    
+    // Update all active visualizers with smoothed data
     if (visualizerGroups.main.visible) {
-        updatePlanetBarsVisualizer(visualizerGroups.main, { bassLevel, midLevel, trebleLevel, dataArray });
+        updatePlanetBarsVisualizer(visualizerGroups.main, { ...audioData, dataArray });
     }
     
     if (visualizerGroups.supernova.visible) {
-        updateSupernovaVisualizer(visualizerGroups.supernova, { bassLevel, midLevel, trebleLevel });
+        updateSupernovaVisualizer(visualizerGroups.supernova, audioData);
     }
     
     if (visualizerGroups.wormhole.visible) {
-        updateWormholeVisualizer(visualizerGroups.wormhole, { bassLevel, midLevel, trebleLevel, beatDetected });
+        updateWormholeVisualizer(visualizerGroups.wormhole, audioData);
     }
     
     if (visualizerGroups.galaxy.visible) {
-        updateGalaxyVisualizer(visualizerGroups.galaxy, { bassLevel, midLevel, trebleLevel, beatDetected });
+        updateGalaxyVisualizer(visualizerGroups.galaxy, audioData);
     }
     
     if (visualizerGroups.nebula.visible) {
-        updateNebulaVisualizer(visualizerGroups.nebula, { bassLevel, midLevel, trebleLevel });
+        updateNebulaVisualizer(visualizerGroups.nebula, audioData);
     }
     
     if (visualizerGroups.meteorShower.visible) {
-        updateMeteorShowerVisualizer(visualizerGroups.meteorShower, { bassLevel, midLevel, trebleLevel });
+        updateMeteorShowerVisualizer(visualizerGroups.meteorShower, audioData);
     }
     
     controls.update();

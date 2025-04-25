@@ -3,6 +3,8 @@ export let audioContext;
 export let analyser;
 export let dataArray = null; 
 export let audioInitialized = false;
+export let lastFrameAudioData = { bassLevel: 0, midLevel: 0, trebleLevel: 0 };
+export let smoothingFactor = 0.2; // Lower = smoother transitions
 
 // Helper function to get frequency band level
 export function getFrequencyBandLevel(start, end) {
@@ -13,6 +15,26 @@ export function getFrequencyBandLevel(start, end) {
         sum += dataArray[i];
     }
     return sum / (end - start) / 255;
+}
+
+// Get smoothed audio data
+export function getSmoothAudioData(rawData) {
+    const { bassLevel, midLevel, trebleLevel, beatDetected } = rawData;
+    
+    // Smoothly interpolate audio levels
+    lastFrameAudioData.bassLevel = lastFrameAudioData.bassLevel * (1 - smoothingFactor) + bassLevel * smoothingFactor;
+    lastFrameAudioData.midLevel = lastFrameAudioData.midLevel * (1 - smoothingFactor) + midLevel * smoothingFactor;
+    lastFrameAudioData.trebleLevel = lastFrameAudioData.trebleLevel * (1 - smoothingFactor) + trebleLevel * smoothingFactor;
+    
+    return {
+        bassLevel: lastFrameAudioData.bassLevel,
+        midLevel: lastFrameAudioData.midLevel, 
+        trebleLevel: lastFrameAudioData.trebleLevel,
+        beatDetected,
+        rawBass: bassLevel,
+        rawMid: midLevel,
+        rawTreble: trebleLevel
+    };
 }
 
 // Capture audio from selected tab
