@@ -809,9 +809,28 @@ function animate() {
     
     // VISUALIZER 4: Galaxy system 
     if (visualizerGroups.galaxy && visualizerGroups.galaxy.visible && galaxySystem) {
-        // Rotate the galaxy
-        visualizerGroups.galaxy.rotation.y += 0.001;
-        visualizerGroups.galaxy.rotation.x = Math.sin(Date.now() / 10000) * 0.2;
+        // Make rotation respond to audio
+        const baseRotationSpeed = 0.001;
+        let rotationSpeed = baseRotationSpeed;
+        
+        if (audioInitialized) {
+            // Increase rotation on bass hits
+            rotationSpeed = baseRotationSpeed + bassLevel * 0.01;
+            
+            // Add a sudden rotation boost on beat detection
+            if (beatDetected) {
+                visualizerGroups.galaxy.rotation.y += 0.02 * bassLevel;
+            }
+        }
+        
+        visualizerGroups.galaxy.rotation.y += rotationSpeed;
+        
+        // Tilt based on mid frequencies
+        if (audioInitialized) {
+            visualizerGroups.galaxy.rotation.x = midLevel * 0.5;
+        } else {
+            visualizerGroups.galaxy.rotation.x = Math.sin(Date.now() / 10000) * 0.2;
+        }
         
         // Get the galaxy points
         if (galaxySystem.children && galaxySystem.children.length > 0) {
@@ -822,28 +841,74 @@ function animate() {
                 const positions = galaxy.geometry.attributes.position.array;
                 const origPositions = galaxy.userData.origPositions;
                 
-                // Animate points with audio
-                for (let i = 0; i < positions.length && i < origPositions.length; i += 3) {
-                    const index = Math.floor(i/3) % (dataArray ? dataArray.length : 1);
-                    let distortFactor;
-                    
-                    // Apply audio distortion if available
-                    if (audioInitialized && dataArray && index < dataArray.length) {
-                        // Get value from corresponding frequency bin
-                        distortFactor = dataArray[index] / 255;
-                    } else {
-                        // Gentle pulse if no audio
-                        distortFactor = 0.1 + Math.sin(Date.now() / 1000 + i) * 0.1;
+                // Color attribute for dynamic color change
+                let colors = galaxy.geometry.attributes.color;
+                if (colors && colors.array) {
+                    // Create wave effect
+                    let wavePhase = Date.now() * 0.001;
+                    if (audioInitialized && beatDetected) {
+                        // Reset wave phase on beat for ripple effect
+                        wavePhase = 0;
                     }
                     
-                    // Calculate new position with slight offset from original
-                    positions[i] = origPositions[i] * (1 + distortFactor * 0.2);
-                    positions[i+1] = origPositions[i+1] * (1 + distortFactor * 0.1);
-                    positions[i+2] = origPositions[i+2] * (1 + distortFactor * 0.2);
+                    // Animate points with audio
+                    for (let i = 0; i < positions.length && i < origPositions.length; i += 3) {
+                        const index = Math.floor(i/3) % (dataArray ? dataArray.length : 1);
+                        let distortFactor;
+                        
+                        // Calculate distance from center for wave effect
+                        const x = origPositions[i];
+                        const y = origPositions[i+1];
+                        const z = origPositions[i+2];
+                        const distFromCenter = Math.sqrt(x*x + y*y + z*z);
+                        
+                        // Apply audio distortion if available with more sensitivity
+                        if (audioInitialized && dataArray && index < dataArray.length) {
+                            // Get value from corresponding frequency bin with more emphasis
+                            const rawValue = dataArray[index] / 255;
+                            
+                            // Emphasize the effect by applying a power function
+                            distortFactor = Math.pow(rawValue, 1.5) * 1.5;
+                            
+                            // Add wave effect based on distance from center and bass
+                            const waveFactor = Math.sin(distFromCenter * 0.1 - wavePhase) * bassLevel * 0.3;
+                            distortFactor += waveFactor;
+                            
+                            // Update colors based on frequency bands and distance
+                            const normDist = Math.min(1, distFromCenter / 100);
+                            
+                            // Map different frequency bands to RGB components
+                            const r = 0.5 + bassLevel * 0.5 + (normDist * 0.5);
+                            const g = 0.5 + midLevel * 0.5 - (normDist * 0.3);
+                            const b = 0.5 + trebleLevel * 0.5 + (Math.sin(distFromCenter * 0.2) * 0.3);
+                            
+                            colors.array[i] = Math.max(0, Math.min(1, r));
+                            colors.array[i+1] = Math.max(0, Math.min(1, g));
+                            colors.array[i+2] = Math.max(0, Math.min(1, b));
+                        } else {
+                            // Gentle pulse if no audio
+                            distortFactor = 0.1 + Math.sin(Date.now() / 1000 + distFromCenter * 0.1) * 0.1;
+                        }
+                        
+                        // Calculate new position with more pronounced effect
+                        positions[i] = origPositions[i] * (1 + distortFactor * 0.5);
+                        positions[i+1] = origPositions[i+1] * (1 + distortFactor * 0.3);
+                        positions[i+2] = origPositions[i+2] * (1 + distortFactor * 0.5);
+                    }
+                    
+                    // Update the geometry
+                    galaxy.geometry.attributes.position.needsUpdate = true;
+                    colors.needsUpdate = true;
+                    
+                    // Update particle size based on average audio level
+                    if (audioInitialized && galaxy.material) {
+                        const avgLevel = (bassLevel + midLevel + trebleLevel) / 3;
+                        galaxy.material.size = 0.8 + avgLevel * 1.5;
+                        
+                        // Make particles brighter on loud parts
+                        galaxy.material.opacity = 0.6 + avgLevel * 0.4;
+                    }
                 }
-                
-                // Update the geometry
-                galaxy.geometry.attributes.position.needsUpdate = true;
             }
         }
     }
